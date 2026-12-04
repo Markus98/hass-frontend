@@ -33,6 +33,17 @@ export const subscribeForecasts = (
     start_time: startTime.toISOString(),
   });
 
+export interface ForecastTargetInfo {
+  entity_id: string;
+  last_changed: string;
+}
+
+export const fetchForecastTargets = (hass: HomeAssistant, provider: string) =>
+  hass.callWS<ForecastTargetInfo[]>({
+    type: "forecast/targets",
+    provider,
+  });
+
 export const fetchForecastList = (hass: HomeAssistant) =>
   hass.callWS<Record<string, ForecastProviderInfo[]>>({
     type: "forecast/list",

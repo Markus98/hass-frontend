@@ -332,6 +332,7 @@ class HaPanelHistory extends LitElement {
                             .narrow=${this.narrow}
                             sync-charts
                             inside-labels
+                            show-forecast
                             @history-charts-zoom=${this._chartsZoomChanged}
                           >
                           </state-history-charts>

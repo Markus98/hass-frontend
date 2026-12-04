@@ -1332,6 +1332,7 @@
         "duration": "Duration",
         "source_history": "Source: History",
         "source_stats": "Source: Long term statistics",
+        "now": "Now",
         "zoom_reset": "Reset zoom",
         "zoom_range": "Visible part of the chart",
         "zoom_start": "Start of the visible part",
@@ -2137,6 +2138,9 @@
           "enable_entity": "Enable entity",
           "open_device": "Open device",
           "open_integration": "Open integration"
+        },
+        "forecast": {
+          "targets": "Forecasts for"
         },
         "vacuum": {
           "status": "Status",
@@ -7954,6 +7958,7 @@
             "diagnostic": "Diagnostic",
             "notify": "Notifiers",
             "assist": "[%key:ui::panel::lovelace::menu::assist%]",
+            "forecast": "Forecasts",
             "config": "Configuration",
             "none": "This device has no entities",
             "show_less": "Show less",

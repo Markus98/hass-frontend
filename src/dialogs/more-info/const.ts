@@ -62,6 +62,7 @@ export const DOMAINS_WITH_MORE_INFO = [
   "date",
   "datetime",
   "fan",
+  "forecast",
   "group",
   "humidifier",
   "image",

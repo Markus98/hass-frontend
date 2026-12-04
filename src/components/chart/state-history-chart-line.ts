@@ -72,7 +72,7 @@ const ENTITY_DATASET_SUFFIXES = [
 export class StateHistoryChartLine extends LitElement {
   @property({ attribute: false }) public data: LineChartEntity[] = [];
 
-  // Forecasts by entity ID, drawn past the end time when it is now
+  // Forecasts by entity ID, drawn past the end time
   @property({ attribute: false }) public forecasts?: Record<string, Forecast>;
 
   @property({ attribute: false }) public names?: Record<string, string>;
@@ -525,7 +525,7 @@ export class StateHistoryChartLine extends LitElement {
     data: StateHistoryChartLineData
   ): number | undefined {
     const endTime = this.endTime.getTime();
-    if (!this.forecasts || this._chartTime.getTime() - endTime > 1000) {
+    if (!this.forecasts) {
       return undefined;
     }
     let forecastEndTime: number | undefined;
@@ -559,6 +559,34 @@ export class StateHistoryChartLine extends LitElement {
       if (!points.length) {
         return;
       }
+      // One line for the chart marks where the history ends
+      const markLine =
+        forecastEndTime === undefined
+          ? {
+              silent: true,
+              symbol: "none",
+              animation: false,
+              label: {
+                // Below the chart, in line with the time labels
+                position: "start" as const,
+                distance: 8,
+                formatter: this._i18n.localize(
+                  "ui.components.history_charts.now"
+                ),
+                color: getComputedStyle(this).getPropertyValue(
+                  "--secondary-text-color"
+                ),
+              },
+              lineStyle: {
+                type: "dashed" as const,
+                width: 1,
+                color: getComputedStyle(this).getPropertyValue(
+                  "--secondary-text-color"
+                ),
+              },
+              data: [{ xAxis: endTime }],
+            }
+          : undefined;
       forecastEndTime = Math.max(
         forecastEndTime ?? 0,
         points[points.length - 1][0]
@@ -578,6 +606,7 @@ export class StateHistoryChartLine extends LitElement {
         sampling: "minmax",
         animationDurationUpdate: 0,
         lineStyle: { width: 1.5, type: "dashed" },
+        markLine,
       });
       data.entityIds.push(entity.entity_id);
       data.datasetToDataIndex.push(dataIndex);

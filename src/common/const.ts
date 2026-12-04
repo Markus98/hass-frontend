@@ -123,6 +123,7 @@ const TIMESTAMP_STATE_DOMAINS_LIST = [
   "button",
   "conversation",
   "event",
+  "forecast",
   "image",
   "infrared",
   "input_button",

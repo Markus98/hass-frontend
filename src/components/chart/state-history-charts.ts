@@ -124,6 +124,8 @@ export class StateHistoryCharts extends LitElement {
 
   private _computedEndTime!: Date;
 
+  private _endsNow = false;
+
   @state() private _maxYWidth = 0;
 
   @state() private _childYWidths: number[] = [];
@@ -143,6 +145,12 @@ export class StateHistoryCharts extends LitElement {
   private _connection?: Connection;
 
   @state() private _forecasts?: Record<string, Forecast>;
+
+  // Kept per unit, a new object would make the chart generate its data again
+  private _forecastsByUnit = new Map<
+    string,
+    Record<string, Forecast> | undefined
+  >();
 
   private _forecastEntityIds = "";
 
@@ -277,6 +285,9 @@ export class StateHistoryCharts extends LitElement {
     if (!this.hasUpdated) {
       loadVirtualizer();
     }
+    if (changedProps.has("_forecasts")) {
+      this._forecastsByUnit.clear();
+    }
     if (
       [...changedProps.keys()].some(
         (prop) =>
@@ -293,10 +304,8 @@ export class StateHistoryCharts extends LitElement {
         Math.max(Date.now(), Math.ceil(this._newestStateTime()))
       );
 
-      this._computedEndTime =
-        this.upToNow || !this.endTime || this.endTime > now
-          ? now
-          : this.endTime;
+      this._endsNow = this.upToNow || !this.endTime || this.endTime > now;
+      this._computedEndTime = this._endsNow ? now : this.endTime!;
 
       if (this.startTime) {
         this._computedStartTime = this.startTime;
@@ -350,17 +359,23 @@ export class StateHistoryCharts extends LitElement {
   private _forecastsForUnit(
     item: LineChartUnit
   ): Record<string, Forecast> | undefined {
-    if (!this._forecasts) {
+    if (!this._forecasts || !this._endsNow) {
       return undefined;
     }
-    // A forecast in another unit than the chart was subscribed to before the
-    // unit of the sensor changed
-    const forecasts = Object.fromEntries(
-      Object.entries(this._forecasts).filter(
-        ([_, forecast]) => (forecast.unit_of_measurement ?? "") === item.unit
-      )
-    );
-    return Object.keys(forecasts).length ? forecasts : undefined;
+    if (!this._forecastsByUnit.has(item.unit)) {
+      // A forecast in another unit than the chart was subscribed to before the
+      // unit of the sensor changed
+      const forecasts = Object.fromEntries(
+        Object.entries(this._forecasts).filter(
+          ([_, forecast]) => (forecast.unit_of_measurement ?? "") === item.unit
+        )
+      );
+      this._forecastsByUnit.set(
+        item.unit,
+        Object.keys(forecasts).length ? forecasts : undefined
+      );
+    }
+    return this._forecastsByUnit.get(item.unit);
   }
 
   private _subscribeForecasts() {

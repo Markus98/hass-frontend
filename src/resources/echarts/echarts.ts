@@ -16,6 +16,7 @@ import {
   VisualMapComponent,
   ToolboxComponent,
   MarkAreaComponent,
+  MarkLineComponent,
   BrushComponent,
 } from "echarts/components";
 
@@ -51,6 +52,7 @@ import type {
   DataZoomComponentOption,
   VisualMapComponentOption,
   MarkAreaComponentOption,
+  MarkLineComponentOption,
   BrushComponentOption,
 } from "echarts/components";
 import type { ComposeOption } from "echarts/core";
@@ -67,6 +69,7 @@ export type ECOption = ComposeOption<
   | DataZoomComponentOption
   | VisualMapComponentOption
   | MarkAreaComponentOption
+  | MarkLineComponentOption
   | BrushComponentOption
   | SankeySeriesOption
   | GraphSeriesOption
@@ -98,6 +101,7 @@ echarts.use([
   CanvasRenderer,
   ToolboxComponent,
   MarkAreaComponent,
+  MarkLineComponent,
   BrushComponent,
 ]);
 

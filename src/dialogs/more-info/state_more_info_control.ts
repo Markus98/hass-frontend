@@ -18,6 +18,7 @@ const LAZY_LOADED_MORE_INFO_CONTROL = {
   date: () => import("./controls/more-info-date"),
   datetime: () => import("./controls/more-info-datetime"),
   fan: () => import("./controls/more-info-fan"),
+  forecast: () => import("./controls/more-info-forecast"),
   group: () => import("./controls/more-info-group"),
   humidifier: () => import("./controls/more-info-humidifier"),
   image: () => import("./controls/more-info-image"),

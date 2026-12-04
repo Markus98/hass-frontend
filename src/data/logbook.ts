@@ -307,6 +307,7 @@ const STATE_ACTION_MESSAGES: Record<
   scene: "activated",
   tag: "scanned",
   image: "updated",
+  forecast: "updated",
   notify: "sent",
   wake_word: "detected",
   stt: "transcribed",

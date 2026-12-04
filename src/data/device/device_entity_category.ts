@@ -8,6 +8,7 @@ export const DEVICE_ENTITY_CATEGORIES = [
   "notify",
   "event",
   "assist",
+  "forecast",
   "config",
   "diagnostic",
 ] as const;
@@ -24,7 +25,7 @@ export const computeDeviceEntityCategory = (entry: {
     return "assist";
   }
 
-  if (domain === "event" || domain === "notify") {
+  if (domain === "event" || domain === "notify" || domain === "forecast") {
     return domain;
   }
 
