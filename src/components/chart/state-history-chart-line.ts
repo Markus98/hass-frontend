@@ -16,6 +16,7 @@ import {
   internationalizationContext,
   statesContext,
 } from "../../data/context";
+import type { Forecast } from "../../data/forecast";
 import type { LineChartEntity } from "../../data/history";
 import type {
   HomeAssistant,
@@ -31,6 +32,7 @@ import {
   CLIMATE_MODE_CONFIGS,
   generateStateHistoryChartLineData,
 } from "./state-history-chart-line-data";
+import type { StateHistoryChartLineData } from "./state-history-chart-line-data";
 import { createYAxisPrecisionBounds } from "./y-axis-fraction-digits";
 import type { HaECOption } from "../../resources/echarts/echarts";
 import { formatDateTimeWithSeconds } from "../../common/datetime/format_date_time";
@@ -48,6 +50,8 @@ import { computeAttributeValueDisplay } from "../../common/entity/compute_attrib
 // re-measured up from whenever the tick precision changes on zoom.
 const MIN_Y_AXIS_WIDTH = 25;
 
+const FORECAST_DATASET_SUFFIX = "-forecast";
+
 // Used to recover the underlying entity_id from a legend dataset id.
 // Kept in sync with the suffixes appended at dataset construction below
 // for climate / water_heater / humidifier multi-attribute charts.
@@ -61,11 +65,15 @@ const ENTITY_DATASET_SUFFIXES = [
   "-target_humidity",
   "-humidifying",
   "-on",
+  FORECAST_DATASET_SUFFIX,
 ];
 
 @customElement("state-history-chart-line")
 export class StateHistoryChartLine extends LitElement {
   @property({ attribute: false }) public data: LineChartEntity[] = [];
+
+  // Forecasts by entity ID, drawn past the end time when it is now
+  @property({ attribute: false }) public forecasts?: Record<string, Forecast>;
 
   @property({ attribute: false }) public names?: Record<string, string>;
 
@@ -122,6 +130,8 @@ export class StateHistoryChartLine extends LitElement {
   @state() private _yWidth = 0;
 
   @state() private _visualMap?: VisualMapComponentOption[];
+
+  @state() private _forecastEndTime?: number;
 
   private _chartTime: Date = new Date();
 
@@ -294,6 +304,7 @@ export class StateHistoryChartLine extends LitElement {
   public willUpdate(changedProps: PropertyValues) {
     if (
       changedProps.has("data") ||
+      changedProps.has("forecasts") ||
       changedProps.has("startTime") ||
       changedProps.has("endTime") ||
       this._chartTime <
@@ -316,6 +327,7 @@ export class StateHistoryChartLine extends LitElement {
       changedProps.has("fitYData") ||
       changedProps.has("paddingYAxis") ||
       changedProps.has("_visualMap") ||
+      changedProps.has("_forecastEndTime") ||
       changedProps.has("_yWidth") ||
       changedProps.has("_i18n") ||
       changedProps.has("_hassConfig") ||
@@ -361,7 +373,7 @@ export class StateHistoryChartLine extends LitElement {
         xAxis: {
           type: "time",
           min: this.startTime,
-          max: this.endTime,
+          max: this._forecastEndTime ?? this.endTime,
         },
         yAxis: {
           type: this.logarithmicScale ? "log" : "value",
@@ -403,9 +415,9 @@ export class StateHistoryChartLine extends LitElement {
               const stateObj = this._states?.[item.entityId];
               let value: string | undefined;
 
-              if (stateObj) {
+              const datasetId = item.dataset.id as string;
+              if (stateObj && !datasetId?.endsWith(FORECAST_DATASET_SUFFIX)) {
                 // For climate temperature datasets, show temperature values
-                const datasetId = item.dataset.id as string;
                 if (
                   datasetId?.endsWith("-current_temperature") ||
                   datasetId?.endsWith("-target_temperature") ||
@@ -496,11 +508,81 @@ export class StateHistoryChartLine extends LitElement {
       return;
     }
 
+    this._forecastEndTime = this._addForecastDatasets(data);
+
     this._yAxisFractionDigits = data.yAxisFractionDigits;
     this._chartData = data.datasets;
     this._entityIds = data.entityIds;
     this._datasetToDataIndex = data.datasetToDataIndex;
     this._visualMap = data.visualMap;
+  }
+
+  /**
+   * Appends a dashed series per entity with a forecast, from the end of its
+   * history on. Returns the time of the last forecast point, if any.
+   */
+  private _addForecastDatasets(
+    data: StateHistoryChartLineData
+  ): number | undefined {
+    const endTime = this.endTime.getTime();
+    if (!this.forecasts || this._chartTime.getTime() - endTime > 1000) {
+      return undefined;
+    }
+    let forecastEndTime: number | undefined;
+    this.data.forEach((entity, dataIndex) => {
+      const forecast = this.forecasts![entity.entity_id];
+      const history = data.datasets[data.entityIds.indexOf(entity.entity_id)];
+      if (!forecast || !history) {
+        return;
+      }
+      // The value in effect at the end of the history starts the series
+      const lastState = history.data?.[history.data.length - 1];
+      let previous: number | null =
+        (lastState?.[1] as number | undefined) ?? null;
+      const points: [number, number | null][] = [];
+      for (const point of forecast.points) {
+        const time = new Date(point.datetime).getTime();
+        if (time <= endTime) {
+          previous = point.value;
+          continue;
+        }
+        if (!points.length && previous !== null) {
+          points.push([endTime, previous]);
+        }
+        if (point.value === null && previous !== null) {
+          // A step ends at the next point, which a gap would not draw
+          points.push([time, previous]);
+        }
+        points.push([time, point.value]);
+        previous = point.value;
+      }
+      if (!points.length) {
+        return;
+      }
+      forecastEndTime = Math.max(
+        forecastEndTime ?? 0,
+        points[points.length - 1][0]
+      );
+      data.datasets.push({
+        id: `${entity.entity_id}${FORECAST_DATASET_SUFFIX}`,
+        data: points,
+        type: "line",
+        cursor: "default",
+        name:
+          this._states?.[forecast.provider]?.attributes.friendly_name ??
+          forecast.provider,
+        color: history.color,
+        symbol: "circle",
+        symbolSize: 1,
+        step: "end",
+        sampling: "minmax",
+        animationDurationUpdate: 0,
+        lineStyle: { width: 1.5, type: "dashed" },
+      });
+      data.entityIds.push(entity.entity_id);
+      data.datasetToDataIndex.push(dataIndex);
+    });
+    return forecastEndTime;
   }
 
   private _formatYAxisLabel = (value: number) => {

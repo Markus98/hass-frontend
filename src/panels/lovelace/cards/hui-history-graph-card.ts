@@ -372,6 +372,7 @@ export class HuiHistoryGraphCard extends LitElement implements LovelaceCard {
                     .historyData=${this._history}
                     .names=${this._names}
                     up-to-now
+                    show-forecast
                     .hoursToShow=${this._hoursToShow}
                     .showNames=${showNames}
                     ?inside-labels=${this._config.label_position === "below"}

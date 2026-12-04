@@ -1,5 +1,9 @@
 import type { RenderItemFunction } from "@lit-labs/virtualizer/virtualize";
-import type { HassConfig } from "home-assistant-js-websocket";
+import type {
+  Connection,
+  HassConfig,
+  UnsubscribeFunc,
+} from "home-assistant-js-websocket";
 import type { PropertyValues } from "lit";
 import { css, html, LitElement } from "lit";
 import {
@@ -20,7 +24,9 @@ import type {
   HASSDomTargetEvent,
 } from "../../common/dom/fire_event";
 import type { LocalizeFunc } from "../../common/translations/localize";
-import { configContext } from "../../data/context";
+import { configContext, connectionSingleContext } from "../../data/context";
+import type { Forecast } from "../../data/forecast";
+import { subscribeForecasts } from "../../data/forecast";
 import type {
   HistoryResult,
   LineChartUnit,
@@ -110,6 +116,10 @@ export class StateHistoryCharts extends LitElement {
   @property({ attribute: "sync-charts", type: Boolean })
   public syncCharts = false;
 
+  // Draw the forecasts of the sensors past now; needs the charts to end now
+  @property({ attribute: "show-forecast", type: Boolean })
+  public showForecast = false;
+
   private _computedStartTime!: Date;
 
   private _computedEndTime!: Date;
@@ -128,6 +138,15 @@ export class StateHistoryCharts extends LitElement {
     transformer: ({ config }) => config,
   })
   private _hassConfig!: HassConfig;
+
+  @consume({ context: connectionSingleContext, subscribe: true })
+  private _connection?: Connection;
+
+  @state() private _forecasts?: Record<string, Forecast>;
+
+  private _forecastEntityIds = "";
+
+  private _unsubForecasts?: Promise<UnsubscribeFunc | undefined>;
 
   @queryAll("state-history-chart-line, state-history-chart-timeline")
   private _chartComponents!: NodeListOf<
@@ -201,6 +220,7 @@ export class StateHistoryCharts extends LitElement {
         <state-history-chart-line
           .unit=${item.unit}
           .data=${item.data}
+          .forecasts=${this._forecastsForUnit(item)}
           .identifier=${item.identifier}
           .showNames=${this.showNames}
           .startTime=${this._computedStartTime}
@@ -315,7 +335,86 @@ export class StateHistoryCharts extends LitElement {
     }
   }
 
+  public connectedCallback() {
+    super.connectedCallback();
+    if (this.hasUpdated) {
+      this._subscribeForecasts();
+    }
+  }
+
+  public disconnectedCallback() {
+    super.disconnectedCallback();
+    this._unsubscribeForecasts();
+  }
+
+  private _forecastsForUnit(
+    item: LineChartUnit
+  ): Record<string, Forecast> | undefined {
+    if (!this._forecasts) {
+      return undefined;
+    }
+    // A forecast in another unit than the chart was subscribed to before the
+    // unit of the sensor changed
+    const forecasts = Object.fromEntries(
+      Object.entries(this._forecasts).filter(
+        ([_, forecast]) => (forecast.unit_of_measurement ?? "") === item.unit
+      )
+    );
+    return Object.keys(forecasts).length ? forecasts : undefined;
+  }
+
+  private _subscribeForecasts() {
+    const entityIds =
+      this.showForecast &&
+      this._connection &&
+      isComponentLoaded(this._hassConfig, "forecast")
+        ? (this.historyData?.line ?? [])
+            .flatMap((unit) => unit.data)
+            .filter((entity) => entity.domain === "sensor")
+            .map((entity) => entity.entity_id)
+            .sort()
+        : [];
+    const key = entityIds.join(",");
+    if (key === this._forecastEntityIds && (this._unsubForecasts || !key)) {
+      return;
+    }
+    this._unsubscribeForecasts();
+    this._forecastEntityIds = key;
+    if (!key) {
+      return;
+    }
+    this._unsubForecasts = subscribeForecasts(
+      this._connection!,
+      entityIds,
+      new Date(),
+      (event) => {
+        const forecasts = { ...this._forecasts };
+        for (const [entityId, { forecast }] of Object.entries(event)) {
+          if (forecast) {
+            forecasts[entityId] = forecast;
+          } else {
+            delete forecasts[entityId];
+          }
+        }
+        this._forecasts = forecasts;
+      }
+    ).catch(() => undefined);
+  }
+
+  private _unsubscribeForecasts() {
+    this._unsubForecasts?.then((unsub) => unsub?.());
+    this._unsubForecasts = undefined;
+    this._forecasts = undefined;
+  }
+
   protected updated(changedProps: PropertyValues) {
+    if (
+      changedProps.has("historyData") ||
+      changedProps.has("showForecast") ||
+      changedProps.has("_hassConfig")
+    ) {
+      this._subscribeForecasts();
+    }
     if (changedProps.has("_chartCount")) {
       if (this._chartCount < this._childYWidths.length) {
         this._childYWidths.length = this._chartCount;

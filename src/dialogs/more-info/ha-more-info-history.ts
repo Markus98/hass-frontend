@@ -8,6 +8,7 @@ import { createSearchParam } from "../../common/url/search-params";
 import "../../components/chart/state-history-charts";
 import "../../components/chart/statistics-chart";
 import "../../components/ha-alert";
+import { fetchForecastList } from "../../data/forecast";
 import type { HistoryResult } from "../../data/history";
 import {
   computeHistory,
@@ -102,6 +103,7 @@ export class MoreInfoHistory extends LitElement {
                     ></statistics-chart>`
                   : html`<state-history-charts
                       up-to-now
+                      show-forecast
                       .historyData=${this._stateHistory}
                       .isLoadingData=${!this._stateHistory}
                       .showNames=${false}
@@ -225,6 +227,17 @@ export class MoreInfoHistory extends LitElement {
     return false;
   }
 
+  private async _hasForecast(): Promise<boolean> {
+    if (!isComponentLoaded(this.hass.config, "forecast")) {
+      return false;
+    }
+    try {
+      return this.entityId in (await fetchForecastList(this.hass));
+    } catch (_err) {
+      return false;
+    }
+  }
+
   private async _getStateHistory(): Promise<void> {
     if (
       isComponentLoaded(this.hass.config, "recorder") &&
@@ -234,7 +247,12 @@ export class MoreInfoHistory extends LitElement {
       // If there is no state class, the integration providing the entity
       // has not opted into statistics so there is no need to check as it
       // requires another round-trip to the server.
-      if (stateObj && stateObj.attributes.state_class) {
+      // The statistics chart does not draw forecasts
+      if (
+        stateObj &&
+        stateObj.attributes.state_class &&
+        !(await this._hasForecast())
+      ) {
         const hasStatistics = await this._fetchStatistics();
         if (hasStatistics) {
           // Using statistics, set up refresh timer
